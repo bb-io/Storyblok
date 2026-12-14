@@ -83,7 +83,14 @@ public static class StoryblokToJsonConverter
         
         var spans = node.ChildNodes.Where(x => x.Attributes.Contains(ConverterConstants.IdAttr)).ToList();
         if (spans.Count == 0)
+        {
+            if (!string.IsNullOrWhiteSpace(node.InnerText))
+                throw new PluginMisconfigurationException(
+                    "A translated sentence lost its span IDs. It can't be mapped back to Storyblok. " +
+                    "Please make sure the translation step preserves inline tags.");
+
             return spans;
+        }
 
         HtmlNode? previousSpan = null;
         foreach (var child in node.ChildNodes.ToList())
