@@ -7,12 +7,10 @@ public static class ConverterConstants
     public const string OriginalTableAttr = "original-table";
     public const string ComponentPath = "path";
     public const string StyleValueAttr = "style-value";
-    public const string LeadingSpacesAttr = "leading-spaces";
-    public const string TrailingSpacesAttr = "trailing-spaces";
+    public const string TextGroupAttr = "data-text-group";
 
     public const string RichTextId = "richtext";
     public const string TableId = "table:table";
     public const string MarkdownTableId = ":markdownTable";
-    public const string ListId = "list";
     public const string PageIdNode = "page";
 }

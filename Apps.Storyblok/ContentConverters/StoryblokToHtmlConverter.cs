@@ -5,13 +5,10 @@ using Newtonsoft.Json;
 using System.Text;
 using Markdig;
 using System.Text.RegularExpressions;
-using System.Collections.Generic;
-using System.Linq;
-using System.Diagnostics;
 
 namespace Apps.Storyblok.ContentConverters;
 
-public static class StoryblokToHtmlConverter
+public static partial class StoryblokToHtmlConverter
 {
     private static readonly IEnumerable<string> SkippableFieldSuffixes = new[] { ":language", ":url", ":text_nodes", ":page", ":table" };
     private static readonly IEnumerable<string> UntranslatableFields = new[]
@@ -32,10 +29,20 @@ public static class StoryblokToHtmlConverter
             .ToList();
 
         var (doc, bodyNode) = PrepareEmptyHtmlDocument(spaceId, storyId);
+        
+        var splitGroupIds = GetSplitTextGroupIds(translatableData);
+        var groupNodes = new Dictionary<string, HtmlNode>();
 
         foreach (var x in translatableData)
         {
-
+            string? groupId = GetTextGroupId(x.Key);
+            if (groupId != null && splitGroupIds.Contains(groupId))
+            {
+                GetOrCreateGroupNode(doc, bodyNode, groupNodes, groupId)
+                    .AppendChild(CreateTextNode(doc, HtmlConstants.Span, x.Key, x.Value));
+                continue;
+            }
+            
             if (x.Key.EndsWith(ConverterConstants.MarkdownTableId) || x.Key.EndsWith(":markdownTable"))
             {
                 var tableNode = ConvertMarkdownTableToHtml(doc, x.Value);
@@ -81,6 +88,42 @@ public static class StoryblokToHtmlConverter
             }
         }
         return Encoding.UTF8.GetBytes(doc.DocumentNode.OuterHtml);
+    }
+    
+    private static HashSet<string> GetSplitTextGroupIds(IEnumerable<KeyValuePair<string, string>> data)
+    {
+        return data
+            .Select(x => GetTextGroupId(x.Key))
+            .OfType<string>()
+            .GroupBy(id => id)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key)
+            .ToHashSet();
+    }
+
+    private static HtmlNode GetOrCreateGroupNode(
+        HtmlDocument doc,
+        HtmlNode bodyNode,
+        Dictionary<string, HtmlNode> groupNodes,
+        string groupId)
+    {
+        if (groupNodes.TryGetValue(groupId, out var groupNode))
+            return groupNode;
+
+        groupNode = doc.CreateElement(HtmlConstants.Div);
+        groupNode.SetAttributeValue(ConverterConstants.TextGroupAttr, groupId);
+        bodyNode.AppendChild(groupNode);
+        groupNodes[groupId] = groupNode;
+        return groupNode;
+    }
+
+    private static HtmlNode CreateTextNode(HtmlDocument doc, string tag, string id, string text)
+    {
+        var node = doc.CreateElement(tag);
+        node.SetAttributeValue(ConverterConstants.IdAttr, id);
+        AddPrefixSuffixAttributes(node, text);
+        node.InnerHtml = EncodeTextWithNewlines(text);
+        return node;
     }
 
     private static void ConvertRichTextToHtml(HtmlDocument doc, HtmlNode richTextNode, string richTextJson)
@@ -140,33 +183,7 @@ public static class StoryblokToHtmlConverter
             tableNode.AppendChild(cellNode);
         }
     }
-
-    private static HtmlNode ConvertMarkdownToHtml(HtmlDocument doc, string markdown)
-    {
-        if (string.IsNullOrWhiteSpace(markdown))
-        {
-            return doc.CreateElement("table");
-        }
-
-        var lines = markdown.Split(new[] { '\n' }, StringSplitOptions.None)
-                           .Select(line => line.Trim())
-                           .Where(line => !string.IsNullOrWhiteSpace(line))
-                           .ToList();
-        bool isTable = lines.Any(line => line.StartsWith("|") && line.Contains("|") && !line.All(c => c == '-' || c == '|' || char.IsWhiteSpace(c)));
-
-        if (isTable)
-        {
-            return ConvertMarkdownTableToHtml(doc, markdown);
-        }
-        else
-        {
-            var tableNode = doc.CreateElement("table");
-            var htmlFragment = Markdown.ToHtml(markdown, MarkdownPipeline);
-            tableNode.InnerHtml = htmlFragment;
-            return tableNode;
-        }
-    }
-
+    
     private static HtmlNode ConvertMarkdownTableToHtml(HtmlDocument doc, string markdown)
     {
         var tableNode = doc.CreateElement("table");
@@ -367,4 +384,15 @@ public static class StoryblokToHtmlConverter
             return false;
         }
     }
+
+    private static string? GetTextGroupId(string key)
+    {
+        var match = RichTextNodeKeyRegex().Match(key);
+        return match.Success ? match.Groups["group"].Value : null;
+    }
+    
+    // Storyblok exports each rich text node as its own key
+    // Example: ...:@richtext:richtext/content[0:paragraph].content[1].text
+    [GeneratedRegex(@"^(?<group>.+:@richtext:.+)\.content\[\d+\]\.text$", RegexOptions.Compiled)]
+    private static partial Regex RichTextNodeKeyRegex();
 }

@@ -6,8 +6,6 @@ using Blackbird.Applications.Sdk.Utils.Html.Extensions;
 using HtmlAgilityPack;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using Newtonsoft.Json.Serialization;
-using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace Apps.Storyblok.ContentConverters;
@@ -55,6 +53,7 @@ public static class StoryblokToJsonConverter
         var translatableNodes = bodyNode
             .ChildNodes
             .Where(x => x.Name != "#text")
+            .SelectMany(ExpandTextGroup)
             .ToArray();
 
         var dictionaryData = translatableNodes.Select(node => MapComponentToHtmlTag(node, originalUUID))
@@ -75,6 +74,49 @@ public static class StoryblokToJsonConverter
         json = Regex.Replace(json, @"\u003e", ">");
         
         return json;
+    }
+    
+    private static IEnumerable<HtmlNode> ExpandTextGroup(HtmlNode node)
+    {
+        if (!node.Attributes.Contains(ConverterConstants.TextGroupAttr))
+            return [node];
+        
+        var spans = node.ChildNodes.Where(x => x.Attributes.Contains(ConverterConstants.IdAttr)).ToList();
+        if (spans.Count == 0)
+        {
+            if (!string.IsNullOrWhiteSpace(node.InnerText))
+                throw new PluginMisconfigurationException(
+                    "A translated sentence lost its span IDs. It can't be mapped back to Storyblok. " +
+                    "Please make sure the translation step preserves inline tags.");
+
+            return spans;
+        }
+
+        HtmlNode? previousSpan = null;
+        var leadingHtml = new StringBuilder();
+        
+        foreach (var child in node.ChildNodes.ToList())
+        {
+            if (spans.Contains(child))
+            {
+                previousSpan = child;
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(child.InnerText))
+                continue;
+
+            // Translators may move words outside the spans. Keep them with a neighboring span
+            if (previousSpan != null)
+                previousSpan.InnerHtml += child.OuterHtml;
+            else
+                leadingHtml.Append(child.OuterHtml);
+        }
+        
+        if (leadingHtml.Length > 0)
+            spans[0].InnerHtml = leadingHtml + spans[0].InnerHtml;
+
+        return spans;
     }
 
     private static KeyValuePair<string, string> MapComponentToHtmlTag(HtmlNode node, string originalUUID)
@@ -291,7 +333,7 @@ public static class StoryblokToJsonConverter
 
     private static string RestorePrefixSuffix(string text, string prefix, string suffix, bool isWhitespaceOnly = false)
     {
-        if (isWhitespaceOnly)
+        if (isWhitespaceOnly && string.IsNullOrWhiteSpace(text))
         {
             var whitespace = prefix + suffix;
             return !string.IsNullOrEmpty(whitespace) ? whitespace : " ";
