@@ -328,7 +328,7 @@ public static class StoryblokToJsonConverter
 
     private static string RestorePrefixSuffix(string text, string prefix, string suffix, bool isWhitespaceOnly = false)
     {
-        if (isWhitespaceOnly)
+        if (isWhitespaceOnly && string.IsNullOrWhiteSpace(text))
         {
             var whitespace = prefix + suffix;
             return !string.IsNullOrEmpty(whitespace) ? whitespace : " ";
