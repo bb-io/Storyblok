@@ -93,6 +93,8 @@ public static class StoryblokToJsonConverter
         }
 
         HtmlNode? previousSpan = null;
+        var leadingHtml = new StringBuilder();
+        
         foreach (var child in node.ChildNodes.ToList())
         {
             if (spans.Contains(child))
@@ -108,8 +110,11 @@ public static class StoryblokToJsonConverter
             if (previousSpan != null)
                 previousSpan.InnerHtml += child.OuterHtml;
             else
-                spans[0].InnerHtml = child.OuterHtml + spans[0].InnerHtml;
+                leadingHtml.Append(child.OuterHtml);
         }
+        
+        if (leadingHtml.Length > 0)
+            spans[0].InnerHtml = leadingHtml + spans[0].InnerHtml;
 
         return spans;
     }

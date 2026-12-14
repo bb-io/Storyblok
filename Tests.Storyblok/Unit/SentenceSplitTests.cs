@@ -1,5 +1,6 @@
 using System.Text;
 using Apps.Storyblok.ContentConverters;
+using Apps.Storyblok.ContentConverters.Constants;
 using Newtonsoft.Json;
 using Storyblok.Base;
 
@@ -17,6 +18,21 @@ public class SentenceSplitTests
         [GetKey(2)] = " tool.",
         [$"{Uid}:ArticleHowToStep:text"] = "Drag and drop your PDF to convert to Excel."
     };
+    
+    [TestMethod]
+    public void ToJson_SeveralNodesBeforeFirstSpan_KeepTheirOrder()
+    {
+        // Arrange
+        string html = $"<html><body><div {ConverterConstants.TextGroupAttr}=\"g\">" + 
+                      $"Hello <b>dear </b><span id=\"{GetKey(0)}\">world</span>" +
+                      $"</div></body></html>";
+
+        // Act
+        var result = JsonConvert.DeserializeObject<Dictionary<string, string>>(StoryblokToJsonConverter.ToJson(html, "2"))!;
+
+        // Assert
+        Assert.AreEqual("Hello <b>dear </b>world", result[GetKey(0)]);
+    }
 
     [TestMethod]
     public async Task ToHtml_SplitSentence_ExportsOneBlockWithInlineSpans()
