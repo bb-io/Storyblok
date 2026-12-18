@@ -18,21 +18,6 @@ public class SentenceSplitTests
         [GetKey(2)] = " tool.",
         [$"{Uid}:ArticleHowToStep:text"] = "Drag and drop your PDF to convert to Excel."
     };
-    
-    [TestMethod]
-    public void ToJson_SeveralNodesBeforeFirstSpan_KeepTheirOrder()
-    {
-        // Arrange
-        string html = $"<html><body><div {ConverterConstants.TextGroupAttr}=\"g\">" + 
-                      $"Hello <b>dear </b><span id=\"{GetKey(0)}\">world</span>" +
-                      $"</div></body></html>";
-
-        // Act
-        var result = JsonConvert.DeserializeObject<Dictionary<string, string>>(StoryblokToJsonConverter.ToJson(html, "2"))!;
-
-        // Assert
-        Assert.AreEqual("Hello <b>dear </b>world", result[GetKey(0)]);
-    }
 
     [TestMethod]
     public async Task ToHtml_SplitSentence_ExportsOneBlockWithInlineSpans()
@@ -59,8 +44,7 @@ public class SentenceSplitTests
             .Replace("> tool.</span>", "> Tool.</span>");
 
         // Act
-        string json = StoryblokToJsonConverter.ToJson(translatedHtml, "2");
-        var result = JsonConvert.DeserializeObject<Dictionary<string, string>>(json)!;
+        var result = Import(translatedHtml);
 
         // Assert
         Assert.AreEqual("Geh zum Smallpdf ", result[GetKey(0)]);
@@ -68,10 +52,118 @@ public class SentenceSplitTests
         Assert.AreEqual(" Tool.", result[GetKey(2)]);
     }
 
+    [TestMethod]
+    public void ToJson_SeveralNodesBeforeFirstSpan_KeepTheirOrder()
+    {
+        // Arrange
+        string html = Group($"Hello <b>dear </b><span id=\"{GetKey(0)}\">world</span>");
+
+        // Act
+        var result = Import(html);
+
+        // Assert
+        Assert.AreEqual("Hello <b>dear </b>world", result[GetKey(0)]);
+    }
+
+    [TestMethod]
+    public void ToJson_PunctuationMovedToLastSpan_GetsNoSpaceBefore()
+    {
+        // Arrange
+        string translatedHtml = ExportHtml()
+            .Replace(">Go to the Smallpdf </span>", ">Rufe das Smallpdf-Tool </span>")
+            .Replace(">PDF to Excel</span>", ">PDF zu Excel auf</span>")
+            .Replace("> tool.</span>", ">.</span>");
+
+        // Act
+        var result = Import(translatedHtml);
+
+        // Assert
+        Assert.AreEqual("Rufe das Smallpdf-Tool PDF zu Excel auf.", JoinSentence(result));
+    }
+
+    [TestMethod]
+    public void ToJson_OldFileWithSpacingAttributes_IgnoresThem()
+    {
+        // Arrange
+        string html = Group(
+            $"<span id=\"{GetKey(0)}\" data-suffix=\" \">Wähle </span>" +
+            $"<span id=\"{GetKey(1)}\">Einfügen</span>" +
+            $"<span id=\"{GetKey(2)}\" data-prefix=\" \">, wenn du das PDF nur sichtbar benötigst.</span>");
+
+        // Act
+        var result = Import(html);
+
+        // Assert
+        Assert.AreEqual("Wähle Einfügen, wenn du das PDF nur sichtbar benötigst.", JoinSentence(result));
+    }
+
+    [TestMethod]
+    public void ToJson_SpaceBetweenSpans_IsKeptOnce()
+    {
+        // Arrange
+        string html = Group($"<span id=\"{GetKey(0)}\">Hallo</span> <span id=\"{GetKey(1)}\">Welt</span>");
+
+        // Act
+        var result = Import(html);
+
+        // Assert
+        Assert.AreEqual("Hallo ", result[GetKey(0)]);
+        Assert.AreEqual("Welt", result[GetKey(1)]);
+    }
+
+    [TestMethod]
+    public void ToJson_WordsMovedIntoWhitespaceOnlySpan_AreKept()
+    {
+        // Arrange
+        string html = Group(
+            $"<span id=\"{GetKey(0)}\">Geh</span>" +
+            $"<span id=\"{GetKey(1)}\" data-whitespace-only=\"true\"> </span>zum " +
+            $"<span id=\"{GetKey(2)}\">Smallpdf Tool</span>");
+
+        // Act
+        var result = Import(html);
+
+        // Assert
+        Assert.AreEqual(" zum ", result[GetKey(1)]);
+    }
+    
+    [DataTestMethod]
+    [DataRow("\t", "\t")]
+    [DataRow("", " ")]
+    public void ToJson_WhitespaceOnlySpan_KeepsExactWhitespace(string translated, string expected)
+    {
+        // Arrange
+        string html = Group(
+            $"<span id=\"{GetKey(0)}\">Geh</span>" +
+            $"<span id=\"{GetKey(1)}\" data-whitespace-only=\"true\">{translated}</span>" +
+            $"<span id=\"{GetKey(2)}\">zum Tool</span>");
+
+        // Act
+        var result = Import(html);
+
+        // Assert
+        Assert.AreEqual(expected, result[GetKey(1)]);
+    }
+
     private static string ExportHtml()
     {
         var html = StoryblokToHtmlConverter.ToHtml(JsonConvert.SerializeObject(Export), "1", "2");
         return Encoding.UTF8.GetString(html);
+    }
+
+    private static string Group(string innerHtml)
+    {
+        return $"<html><body><div {ConverterConstants.TextGroupAttr}=\"g\">{innerHtml}</div></body></html>";
+    }
+
+    private static Dictionary<string, string> Import(string html)
+    {
+        return JsonConvert.DeserializeObject<Dictionary<string, string>>(StoryblokToJsonConverter.ToJson(html, "2"))!;
+    }
+
+    private static string JoinSentence(Dictionary<string, string> result)
+    {
+        return string.Concat(result[GetKey(0)], result[GetKey(1)], result[GetKey(2)]);
     }
 
     private static string GetKey(int node)

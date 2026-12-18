@@ -7,6 +7,7 @@ using HtmlAgilityPack;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System.Text.RegularExpressions;
+using Apps.Storyblok.Extensions;
 
 namespace Apps.Storyblok.ContentConverters;
 
@@ -91,6 +92,13 @@ public static class StoryblokToJsonConverter
 
             return spans;
         }
+        
+        // Legacy support: files exported by 1.3.32 still carry the source spaces which land in the wrong place after reordering
+        foreach (var span in spans)
+        {
+            span.Attributes.Remove("data-prefix");
+            span.Attributes.Remove("data-suffix");
+        }
 
         HtmlNode? previousSpan = null;
         var leadingHtml = new StringBuilder();
@@ -104,7 +112,13 @@ public static class StoryblokToJsonConverter
             }
 
             if (string.IsNullOrWhiteSpace(child.InnerText))
+            {
+                // A space the translator put between two spans. Keep it once except if a neighboring span already has one
+                if (previousSpan != null && previousSpan.NeedsSeparator(child.GetNextSpan(spans)))
+                    previousSpan.InnerHtml += " ";
+
                 continue;
+            }
 
             // Translators may move words outside the spans. Keep them with a neighboring span
             if (previousSpan != null)
@@ -334,10 +348,7 @@ public static class StoryblokToJsonConverter
     private static string RestorePrefixSuffix(string text, string prefix, string suffix, bool isWhitespaceOnly = false)
     {
         if (isWhitespaceOnly && string.IsNullOrWhiteSpace(text))
-        {
-            var whitespace = prefix + suffix;
-            return !string.IsNullOrEmpty(whitespace) ? whitespace : " ";
-        }
+            return string.IsNullOrEmpty(text) ? " " : text;
         
         if (string.IsNullOrEmpty(text))
         {
