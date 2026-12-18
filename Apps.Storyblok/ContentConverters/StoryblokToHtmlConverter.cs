@@ -38,8 +38,7 @@ public static partial class StoryblokToHtmlConverter
             string? groupId = GetTextGroupId(x.Key);
             if (groupId != null && splitGroupIds.Contains(groupId))
             {
-                GetOrCreateGroupNode(doc, bodyNode, groupNodes, groupId)
-                    .AppendChild(CreateTextNode(doc, HtmlConstants.Span, x.Key, x.Value));
+                GetOrCreateGroupNode(doc, bodyNode, groupNodes, groupId).AppendChild(CreateGroupSpan(doc, x.Key, x.Value));
                 continue;
             }
             
@@ -117,13 +116,16 @@ public static partial class StoryblokToHtmlConverter
         return groupNode;
     }
 
-    private static HtmlNode CreateTextNode(HtmlDocument doc, string tag, string id, string text)
+    private static HtmlNode CreateGroupSpan(HtmlDocument doc, string id, string text)
     {
-        var node = doc.CreateElement(tag);
-        node.SetAttributeValue(ConverterConstants.IdAttr, id);
-        AddPrefixSuffixAttributes(node, text);
-        node.InnerHtml = EncodeTextWithNewlines(text);
-        return node;
+        var span = doc.CreateElement(HtmlConstants.Span);
+        span.SetAttributeValue(ConverterConstants.IdAttr, id);
+        
+        if (!string.IsNullOrEmpty(text) && string.IsNullOrWhiteSpace(text))
+            span.SetAttributeValue("data-whitespace-only", "true");
+
+        span.InnerHtml = EncodeTextWithNewlines(text);
+        return span;
     }
 
     private static void ConvertRichTextToHtml(HtmlDocument doc, HtmlNode richTextNode, string richTextJson)
