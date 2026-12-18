@@ -126,6 +126,24 @@ public class SentenceSplitTests
         // Assert
         Assert.AreEqual(" zum ", result[GetKey(1)]);
     }
+    
+    [DataTestMethod]
+    [DataRow("\t", "\t")]
+    [DataRow("", " ")]
+    public void ToJson_WhitespaceOnlySpan_KeepsExactWhitespace(string translated, string expected)
+    {
+        // Arrange
+        string html = Group(
+            $"<span id=\"{GetKey(0)}\">Geh</span>" +
+            $"<span id=\"{GetKey(1)}\" data-whitespace-only=\"true\">{translated}</span>" +
+            $"<span id=\"{GetKey(2)}\">zum Tool</span>");
+
+        // Act
+        var result = Import(html);
+
+        // Assert
+        Assert.AreEqual(expected, result[GetKey(1)]);
+    }
 
     private static string ExportHtml()
     {
